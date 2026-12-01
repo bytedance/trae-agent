@@ -204,8 +204,13 @@ class ToolExecutor:
 
     async def execute_tool_call(self, tool_call: ToolCall) -> ToolResult:
         """Execute a tool call."""
-        normalized_name = self._normalize_name(tool_call.name)
-        if normalized_name not in self.tools:
+        candidates = [tool for tool in self._tools if tool.name == tool_call.name]
+        if not candidates:
+            normalized_name = self._normalize_name(tool_call.name)
+            candidates = [
+                tool for tool in self._tools if self._normalize_name(tool.name) == normalized_name
+            ]
+        if not candidates:
             return ToolResult(
                 name=tool_call.name,
                 success=False,
@@ -214,7 +219,15 @@ class ToolExecutor:
                 id=tool_call.id,
             )
 
-        tool = self.tools[normalized_name]
+        if len(candidates) > 1:
+            return ToolResult(
+                name=tool_call.name,
+                success=False,
+                error=f"Ambiguous tool alias '{tool_call.name}'. Use an exact name from: {[tool.name for tool in candidates]}",
+                call_id=tool_call.call_id,
+                id=tool_call.id,
+            )
+        tool = candidates[0]
 
         try:
             tool_exec_result = await tool.execute(tool_call.arguments)
