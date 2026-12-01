@@ -1,6 +1,12 @@
+import json
 import unittest
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+from mcp.server import Server
+from mcp.shared.memory import create_connected_server_and_client_session
+from mcp.types import TextContent
+from mcp.types import Tool as MCPToolDefinition
 from trae_agent.tools.base import ToolCallArguments, ToolExecResult
 from trae_agent.tools.mcp_tool import MCPTool
 
@@ -70,6 +76,59 @@ class TestMCPTool(unittest.IsolatedAsyncioTestCase):
 
         self.assertIn("Error running mcp tool", result.error)
         self.assertEqual(result.error_code, -1)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "provider,limit_type,required,value,should_error,expected",
+    [
+        ("openai", "integer", False, None, False, {"query": "lesson"}),
+        ("openai", ["integer", "null"], False, None, False, {"query": "lesson", "limit": None}),
+        ("openai", "integer", True, None, True, None),
+        ("test_provider", "integer", False, None, True, None),
+        ("openai", "integer", False, 0, False, {"query": "lesson", "limit": 0}),
+    ],
+)
+async def test_openai_optional_null_placeholders_use_server_defaults(
+    provider, limit_type, required, value, should_error, expected
+):
+    server = Server("lesson-search")
+    seen = []
+    definition = MCPToolDefinition(
+        name="search_lessons",
+        description="Search lesson material",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Query"},
+                "limit": {"type": limit_type, "description": "Maximum results", "default": 3},
+            },
+            "required": ["query", "limit"] if required else ["query"],
+        },
+    )
+
+    @server.list_tools()
+    async def list_tools():
+        return [definition]
+
+    @server.call_tool()
+    async def call_tool(name, arguments):
+        seen.append(arguments)
+        return [TextContent(type="text", text=json.dumps({"limit": arguments.get("limit", 3)}))]
+
+    arguments = {"query": "lesson", "limit": value}
+    original = arguments.copy()
+    async with create_connected_server_and_client_session(server) as client:
+        discovered = (await client.list_tools()).tools[0]
+        result = await MCPTool(client, discovered, model_provider=provider).execute(arguments)
+    assert arguments == original
+    if should_error:
+        assert result.error is not None
+        assert seen == []
+    else:
+        assert result.error is None
+        assert seen == [expected]
+        assert json.loads(result.output)["limit"] == expected.get("limit", 3)
 
 
 if __name__ == "__main__":

@@ -48,6 +48,22 @@ class MCPTool(Tool):
     @override
     async def execute(self, arguments: ToolCallArguments) -> ToolExecResult:
         try:
+            if self.model_provider == "openai":
+                properties = self.tool.inputSchema.get("properties", {})
+                required = self.tool.inputSchema.get("required", [])
+                forwarded = dict(arguments)
+                for name, value in arguments.items():
+                    declared_type = properties.get(name, {}).get("type")
+                    excludes_null = (
+                        isinstance(declared_type, str) and declared_type != "null"
+                    ) or (
+                        isinstance(declared_type, list)
+                        and bool(declared_type)
+                        and "null" not in declared_type
+                    )
+                    if value is None and name not in required and excludes_null:
+                        del forwarded[name]
+                arguments = forwarded
             output = await self.client.call_tool(self.get_name(), arguments)
             if output.isError:
                 return ToolExecResult(output=None, error=output.content[0].text)
