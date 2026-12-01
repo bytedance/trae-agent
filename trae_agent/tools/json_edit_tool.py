@@ -175,11 +175,11 @@ JSONPath syntax supported:
     ) -> None:
         """Save JSON data to file."""
         try:
+            content = json.dumps(data, indent=2 if pretty_print else None, ensure_ascii=False)
+            # Validate encoding before opening the existing file in truncating mode.
+            content.encode("utf-8")
             with open(file_path, "w", encoding="utf-8") as f:
-                if pretty_print:
-                    json.dump(data, f, indent=2, ensure_ascii=False)
-                else:
-                    json.dump(data, f, ensure_ascii=False)
+                f.write(content)
         except Exception as e:
             raise ToolError(f"Error writing to file {file_path}: {str(e)}") from e
 
