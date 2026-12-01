@@ -1,6 +1,9 @@
 import unittest
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+from jsonschema import Draft202012Validator
+from mcp.types import Tool as MCPToolDefinition
 from trae_agent.tools.base import ToolCallArguments, ToolExecResult
 from trae_agent.tools.mcp_tool import MCPTool
 
@@ -70,6 +73,38 @@ class TestMCPTool(unittest.IsolatedAsyncioTestCase):
 
         self.assertIn("Error running mcp tool", result.error)
         self.assertEqual(result.error_code, -1)
+
+
+@pytest.mark.parametrize("provider", ["test_provider", "openai"])
+@pytest.mark.parametrize("required", [True, False])
+def test_model_schema_preserves_mcp_enum_contract(provider, required):
+    schema = {
+        "type": "object",
+        "properties": {
+            "format": {
+                "type": "string",
+                "description": "Lesson export format",
+                "enum": ["pptx", "pdf"],
+            },
+        },
+        "required": ["format"] if required else [],
+    }
+    definition = MCPToolDefinition(
+        name="export_lesson", description="Export lesson", inputSchema=schema
+    )
+    tool = MCPTool(None, definition, model_provider=provider)
+    validator = Draft202012Validator(tool.get_input_schema())
+    assert validator.is_valid({"format": "pptx"})
+    assert validator.is_valid({"format": "pdf"})
+    assert not validator.is_valid({"format": "powerpoint"})
+    assert definition.inputSchema["properties"]["format"]["enum"] == ["pptx", "pdf"]
+    if provider == "openai" and not required:
+        assert validator.is_valid({"format": None})
+    elif not required:
+        assert validator.is_valid({})
+    else:
+        assert not validator.is_valid({})
+        assert not validator.is_valid({"format": None})
 
 
 if __name__ == "__main__":
