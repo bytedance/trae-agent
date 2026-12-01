@@ -7,6 +7,7 @@ import json
 import unittest
 from unittest.mock import mock_open, patch
 
+import pytest
 from trae_agent.tools.base import ToolCallArguments
 from trae_agent.tools.json_edit_tool import JSONEditTool
 
@@ -198,6 +199,34 @@ class TestJSONEditTool(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(result.error_code, -1)
             self.assertIn("File does not exist", result.error)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "operation,index,expected",
+    [
+        ("add", 0, ["Safety", "Overview", "Experiment"]),
+        ("add", 1, ["Overview", "Safety", "Experiment"]),
+        ("add", 2, ["Overview", "Experiment", "Safety"]),
+        ("add", -1, ["Overview", "Safety", "Experiment"]),
+        ("remove", 0, ["Experiment"]),
+        ("remove", 1, ["Overview"]),
+        ("remove", -1, ["Overview"]),
+    ],
+)
+async def test_array_edits_with_supported_jsonpath_versions(tmp_path, operation, index, expected):
+    path = tmp_path / "lesson.json"
+    path.write_text('{"slides":["Overview","Experiment"]}', encoding="utf-8")
+    arguments = {
+        "operation": operation,
+        "file_path": str(path),
+        "json_path": f"$.slides[{index}]",
+    }
+    if operation == "add":
+        arguments["value"] = "Safety"
+    result = await JSONEditTool().execute(arguments)
+    assert result.error_code == 0, result.error
+    assert json.loads(path.read_text(encoding="utf-8"))["slides"] == expected
 
 
 if __name__ == "__main__":
