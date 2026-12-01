@@ -33,10 +33,19 @@ class MCPTool(Tool):
             required = inputSchema.get("required", [])
             properties = inputSchema.get("properties", {})
             for name, prop in properties.items():
+                enum_values = prop.get("enum")
+                if (
+                    enum_values
+                    and self.model_provider == "openai"
+                    and name not in required
+                    and None not in enum_values
+                ):
+                    enum_values = [*enum_values, None]
                 tool_para = ToolParameter(
                     name=name,
                     type=prop["type"],
                     items=prop.get("items", None),
+                    enum=enum_values,
                     description=prop["description"],
                     required=name in required,
                 )
