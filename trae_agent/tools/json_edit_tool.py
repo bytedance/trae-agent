@@ -274,7 +274,7 @@ JSONPath syntax supported:
                         error=f"Cannot add element to non-array at path: {parent_path}",
                         error_code=-1,
                     )
-                index_to_add = target.index
+                index_to_add = target.indices[0] if hasattr(target, "indices") else target.index
                 parent_obj.insert(index_to_add, value)
             else:
                 return ToolExecResult(
@@ -315,7 +315,9 @@ JSONPath syntax supported:
                         if isinstance(parent_obj, dict) and key_to_remove in parent_obj:
                             del parent_obj[key_to_remove]
                     elif isinstance(target, Index):
-                        index_to_remove = target.index
+                        index_to_remove = (
+                            target.indices[0] if hasattr(target, "indices") else target.index
+                        )
                         if isinstance(parent_obj, list) and -len(
                             parent_obj
                         ) <= index_to_remove < len(parent_obj):
