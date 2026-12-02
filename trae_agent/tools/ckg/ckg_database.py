@@ -28,9 +28,11 @@ Known issues:
 """
 
 
-def get_ckg_database_path(codebase_snapshot_hash: str) -> Path:
-    """Get the path to the CKG database for a codebase path."""
-    return CKG_DATABASE_PATH / f"{codebase_snapshot_hash}.db"
+def get_ckg_database_path(codebase_snapshot_hash: str, codebase_path: Path) -> Path:
+    """Get the database path for a snapshot within its codebase."""
+    cache_key = f"{codebase_path.absolute().as_posix()}\0{codebase_snapshot_hash}"
+    digest = hashlib.sha256(cache_key.encode()).hexdigest()
+    return CKG_DATABASE_PATH / f"{digest}.db"
 
 
 def is_git_repository(folder_path: Path) -> bool:
@@ -172,13 +174,13 @@ class CKGDatabase:
         current_codebase_snapshot_hash = get_folder_snapshot_hash(codebase_path)
         if existing_codebase_snapshot_hash == current_codebase_snapshot_hash:
             # we can reuse the existing database
-            database_path = get_ckg_database_path(existing_codebase_snapshot_hash)
+            database_path = get_ckg_database_path(existing_codebase_snapshot_hash, codebase_path)
         else:
             # we need to create a new database and delete the old one
-            database_path = get_ckg_database_path(existing_codebase_snapshot_hash)
+            database_path = get_ckg_database_path(existing_codebase_snapshot_hash, codebase_path)
             if database_path.exists():
                 database_path.unlink()
-            database_path = get_ckg_database_path(current_codebase_snapshot_hash)
+            database_path = get_ckg_database_path(current_codebase_snapshot_hash, codebase_path)
 
             ckg_storage_info[codebase_path.absolute().as_posix()] = current_codebase_snapshot_hash
             with open(CKG_STORAGE_INFO_FILE, "w") as f:
