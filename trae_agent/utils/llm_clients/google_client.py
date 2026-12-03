@@ -57,7 +57,9 @@ class GoogleClient(BaseLLMClient):
         """Send chat messages to Gemini with optional tool support."""
         newly_parsed_messages, system_instruction_from_message = self.parse_messages(messages)
 
-        current_system_instruction = system_instruction_from_message or self.system_instruction
+        current_system_instruction = system_instruction_from_message or (
+            self.system_instruction if reuse_history else None
+        )
 
         if reuse_history:
             current_chat_contents = self.message_history + newly_parsed_messages
@@ -130,9 +132,7 @@ class GoogleClient(BaseLLMClient):
             new_history.append(assistant_response_content)
 
         self.message_history = new_history
-
-        if current_system_instruction:
-            self.system_instruction = current_system_instruction
+        self.system_instruction = current_system_instruction
 
         usage = None
         if response.usage_metadata:
