@@ -1,11 +1,13 @@
 # Copyright (c) 2025 ByteDance Ltd. and/or its affiliates
 # SPDX-License-Identifier: MIT
 
+import asyncio
 import unittest
 from unittest.mock import MagicMock, patch
 
 from trae_agent.agent.agent_basics import AgentError
 from trae_agent.agent.trae_agent import TraeAgent
+from trae_agent.tools.base import ToolCall
 from trae_agent.utils.config import Config
 from trae_agent.utils.legacy_config import LegacyConfig
 from trae_agent.utils.llm_clients.llm_basics import LLMResponse
@@ -85,6 +87,28 @@ class TestTraeAgentExtended(unittest.TestCase):
 """
         filtered = self.agent.remove_patches_to_tests(test_patch)
         self.assertEqual(filtered, "")
+
+    def test_rejected_completion_answers_the_outstanding_tool_call(self):
+        self.agent.must_patch = "true"
+        done = LLMResponse(content="", tool_calls=[ToolCall(name="task_done", call_id="done-1")])
+        retry = LLMResponse(
+            content="Finished", tool_calls=[ToolCall(name="task_done", call_id="done-2")]
+        )
+        self.agent.llm_client.chat.side_effect = [done, retry]
+
+        with patch.object(self.agent, "get_git_diff", side_effect=["", "nonempty patch"]):
+            execution = asyncio.run(self.agent.execute_task())
+
+        self.assertTrue(execution.success)
+        retry_messages = self.agent.llm_client.chat.call_args_list[1].args[0]
+        self.assertEqual(len(retry_messages), 1)
+        result = retry_messages[0].tool_result
+        self.assertIsNotNone(result)
+        self.assertEqual(
+            (result.call_id, result.name, result.success), ("done-1", "task_done", False)
+        )
+        self.assertIn(self.agent.task_incomplete_message(), result.error)
+        self.assertEqual(execution.steps[0].tool_results, [result])
 
     def test_task_completion_detection(self):
         mock_response = MagicMock(spec=LLMResponse)

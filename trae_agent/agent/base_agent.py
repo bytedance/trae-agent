@@ -230,7 +230,19 @@ class BaseAgent(ABC):
                 return messages
             else:
                 execution.agent_state = AgentState.RUNNING
-                return [LLMMessage(role="user", content=self.task_incomplete_message())]
+                reason = self.task_incomplete_message()
+                if llm_response.tool_calls:
+                    step.tool_calls = llm_response.tool_calls
+                    step.tool_results = [
+                        ToolResult(
+                            call_id=call.call_id, name=call.name, success=False, error=reason
+                        )
+                        for call in llm_response.tool_calls
+                    ]
+                    return [
+                        LLMMessage(role="user", tool_result=result) for result in step.tool_results
+                    ]
+                return [LLMMessage(role="user", content=reason)]
         else:
             tool_calls = llm_response.tool_calls
             return await self._tool_call_handler(tool_calls, step)
