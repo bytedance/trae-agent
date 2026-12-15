@@ -226,6 +226,9 @@ class Config:
         except yaml.YAMLError as e:
             raise ConfigError(f"Error parsing YAML config: {e}") from e
 
+        if not isinstance(yaml_config, dict):
+            raise ConfigError("YAML config must be a mapping at the top level")
+
         config = cls()
 
         # Parse model providers
@@ -243,6 +246,8 @@ class Config:
         if models is not None and len(models.keys()) > 0:
             config_models: dict[str, ModelConfig] = {}
             for model_name, model_config in models.items():
+                if not isinstance(model_config, dict) or "model_provider" not in model_config:
+                    raise ConfigError(f"No model provider provided for model {model_name}")
                 if model_config["model_provider"] not in config_model_providers:
                     raise ConfigError(f"Model provider {model_config['model_provider']} not found")
                 config_models[model_name] = ModelConfig(**model_config)
@@ -256,10 +261,15 @@ class Config:
         # Parse lakeview config
         lakeview = yaml_config.get("lakeview", None)
         if lakeview is not None:
-            lakeview_model_name = lakeview.get("model", None)
+            lakeview_model_name = (
+                lakeview.get("model", None) if isinstance(lakeview, dict) else None
+            )
             if lakeview_model_name is None:
                 raise ConfigError("No model provided for lakeview")
-            lakeview_model = config_models[lakeview_model_name]
+            try:
+                lakeview_model = config_models[lakeview_model_name]
+            except KeyError as e:
+                raise ConfigError(f"Model {lakeview_model_name} not found") from e
             config.lakeview = LakeviewConfig(
                 model=lakeview_model,
             )

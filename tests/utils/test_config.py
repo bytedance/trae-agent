@@ -4,7 +4,7 @@
 import unittest
 from unittest.mock import patch
 
-from trae_agent.utils.config import Config, ModelConfig, ModelProvider
+from trae_agent.utils.config import Config, ConfigError, ModelConfig, ModelProvider
 from trae_agent.utils.legacy_config import LegacyConfig
 from trae_agent.utils.llm_clients.anthropic_client import AnthropicClient
 from trae_agent.utils.llm_clients.openai_client import OpenAIClient
@@ -230,6 +230,53 @@ class TestLakeviewConfig(unittest.TestCase):
         config = Config.create_from_legacy_config(legacy_config=LegacyConfig(config_data))
 
         self.assertEqual(config.trae_agent.mcp_servers_config, {})
+
+
+VALID_YAML = """
+model_providers:
+  openai:
+    api_key: test-key
+    provider: openai
+models:
+  agent_model:
+    model_provider: openai
+    model: gpt-4o
+    temperature: 0.5
+    top_p: 1
+    top_k: 0
+    parallel_tool_calls: false
+    max_retries: 3
+agents:
+  trae_agent:
+    enable_lakeview: false
+    model: agent_model
+    max_steps: 20
+"""
+
+
+class TestConfigInvalidYaml(unittest.TestCase):
+    def test_empty_yaml_raises_config_error(self):
+        with self.assertRaises(ConfigError):
+            Config.create(config_string="")
+
+    def test_non_mapping_yaml_raises_config_error(self):
+        for config_string in ("- just\n- a\n- list\n", "just a string\n"):
+            with self.subTest(config_string=config_string), self.assertRaises(ConfigError):
+                Config.create(config_string=config_string)
+
+    def test_model_without_model_provider_raises_config_error(self):
+        config_string = VALID_YAML.replace("    model_provider: openai\n", "")
+        with self.assertRaises(ConfigError):
+            Config.create(config_string=config_string)
+
+    def test_unknown_lakeview_model_raises_config_error(self):
+        config_string = VALID_YAML + "\nlakeview:\n  model: missing_model\n"
+        with self.assertRaises(ConfigError):
+            Config.create(config_string=config_string)
+
+    def test_valid_yaml_still_parses(self):
+        config = Config.create(config_string=VALID_YAML)
+        self.assertIsNotNone(config.trae_agent)
 
 
 if __name__ == "__main__":
