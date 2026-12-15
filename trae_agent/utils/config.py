@@ -177,8 +177,15 @@ class TraeAgentConfig(AgentConfig):
         max_steps: int | None = None,
     ):
         resolved_value = resolve_config_value(cli_value=max_steps, config_value=self.max_steps)
-        if resolved_value:
-            self.max_steps = int(resolved_value)
+        try:
+            resolved_max_steps = int(resolved_value)  # type: ignore[arg-type]
+        except (TypeError, ValueError) as e:
+            raise ConfigError(
+                f"max_steps must be a positive integer, got {resolved_value!r}"
+            ) from e
+        if isinstance(resolved_value, bool) or resolved_max_steps <= 0:
+            raise ConfigError(f"max_steps must be a positive integer, got {resolved_value!r}")
+        self.max_steps = resolved_max_steps
 
 
 @dataclass
