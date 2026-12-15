@@ -1,5 +1,5 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from trae_agent.agent.agent_basics import AgentStep
 from trae_agent.utils.config import LakeviewConfig
@@ -80,7 +80,9 @@ class LakeView:
         if lake_view_config is None:
             return
 
-        self.model_config = lake_view_config.model
+        # Copy so extraction can lower the temperature without mutating a
+        # ModelConfig that may be shared with the main agent.
+        self.model_config = replace(lake_view_config.model)
         self.lakeview_llm_client: LLMClient = LLMClient(self.model_config)
 
         self.steps: list[str] = []
