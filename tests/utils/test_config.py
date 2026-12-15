@@ -4,7 +4,7 @@
 import unittest
 from unittest.mock import patch
 
-from trae_agent.utils.config import Config, ModelConfig, ModelProvider
+from trae_agent.utils.config import Config, ConfigError, ModelConfig, ModelProvider, TraeAgentConfig
 from trae_agent.utils.legacy_config import LegacyConfig
 from trae_agent.utils.llm_clients.anthropic_client import AnthropicClient
 from trae_agent.utils.llm_clients.openai_client import OpenAIClient
@@ -230,6 +230,43 @@ class TestLakeviewConfig(unittest.TestCase):
         config = Config.create_from_legacy_config(legacy_config=LegacyConfig(config_data))
 
         self.assertEqual(config.trae_agent.mcp_servers_config, {})
+
+
+class TestMaxStepsValidation(unittest.TestCase):
+    def make_config(self, max_steps: int) -> TraeAgentConfig:
+        return TraeAgentConfig(
+            allow_mcp_servers=[],
+            mcp_servers_config={},
+            max_steps=max_steps,
+            model=ModelConfig(
+                model="gpt-4o",
+                model_provider=ModelProvider(api_key="test-key", provider="openai"),
+                temperature=0.5,
+                top_p=1,
+                top_k=0,
+                parallel_tool_calls=False,
+                max_retries=3,
+            ),
+        )
+
+    def test_zero_max_steps_override_raises_instead_of_being_ignored(self):
+        with self.assertRaises(ConfigError):
+            self.make_config(20).resolve_config_values(max_steps=0)
+
+    def test_negative_max_steps_override_raises(self):
+        with self.assertRaises(ConfigError):
+            self.make_config(20).resolve_config_values(max_steps=-3)
+
+    def test_non_positive_configured_max_steps_raises(self):
+        with self.assertRaises(ConfigError):
+            self.make_config(0).resolve_config_values()
+
+    def test_positive_override_and_default_are_kept(self):
+        config = self.make_config(20)
+        config.resolve_config_values()
+        self.assertEqual(config.max_steps, 20)
+        config.resolve_config_values(max_steps=5)
+        self.assertEqual(config.max_steps, 5)
 
 
 if __name__ == "__main__":
