@@ -125,21 +125,20 @@ class LegacyConfig:
                 )
 
                 candidate_count = provider_config.get("candidate_count")
+                # Explicit JSON null means "missing", not the string "None".
+                base_url = provider_config.get("base_url")
+                api_version = provider_config.get("api_version")
                 self.model_providers[provider] = ModelParameters(
-                    model=str(provider_config.get("model", "")),
-                    api_key=str(provider_config.get("api_key", "")),
-                    base_url=str(provider_config.get("base_url"))
-                    if "base_url" in provider_config
-                    else None,
+                    model=str(provider_config.get("model") or ""),
+                    api_key=str(provider_config.get("api_key") or ""),
+                    base_url=str(base_url) if base_url is not None else None,
                     max_tokens=int(provider_config.get("max_tokens", 1000)),
                     temperature=float(provider_config.get("temperature", 0.5)),
                     top_p=float(provider_config.get("top_p", 1)),
                     top_k=int(provider_config.get("top_k", 0)),
                     max_retries=int(provider_config.get("max_retries", 10)),
                     parallel_tool_calls=bool(provider_config.get("parallel_tool_calls", False)),
-                    api_version=str(provider_config.get("api_version"))
-                    if "api_version" in provider_config
-                    else None,
+                    api_version=str(api_version) if api_version is not None else None,
                     candidate_count=int(candidate_count) if candidate_count is not None else None,
                     stop_sequences=provider_config.get("stop_sequences")
                     if "stop_sequences" in provider_config
