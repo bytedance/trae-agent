@@ -246,12 +246,15 @@ Notes for using the `str_replace` command:
         new_str = new_str.expandtabs() if new_str is not None else ""
 
         # Check if old_str is unique in the file
-        occurrences = file_content.count(old_str)
-        if occurrences == 0:
+        if not old_str:
+            raise ToolError("No replacement was performed, old_str must not be empty.")
+        # str.count skips overlapping matches (e.g. "aba" in "ababa").
+        first_match = file_content.find(old_str)
+        if first_match == -1:
             raise ToolError(
                 f"No replacement was performed, old_str `{old_str}` did not appear verbatim in {path}."
             )
-        elif occurrences > 1:
+        elif file_content.find(old_str, first_match + 1) != -1:
             file_content_lines = file_content.split("\n")
             lines = [idx + 1 for idx, line in enumerate(file_content_lines) if old_str in line]
             raise ToolError(
@@ -265,7 +268,7 @@ Notes for using the `str_replace` command:
         self.write_file(path, new_file_content)
 
         # Create a snippet of the edited section
-        replacement_line = file_content.split(old_str)[0].count("\n")
+        replacement_line = file_content.count("\n", 0, first_match)
         start_line = max(0, replacement_line - SNIPPET_LINES)
         end_line = replacement_line + SNIPPET_LINES + new_str.count("\n")
         snippet = "\n".join(new_file_content.split("\n")[start_line : end_line + 1])
