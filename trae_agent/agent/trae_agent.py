@@ -210,14 +210,18 @@ class TraeAgent(BaseAgent):
         """
         lines = model_patch.splitlines(keepends=True)
         filtered_lines: list[str] = []
-        test_patterns = ["/test/", "/tests/", "/testing/", "test_", "tox.ini"]
+        test_dirs = {"test", "tests", "testing"}
         is_tests = False
 
         for line in lines:
             if line.startswith("diff --git a/"):
                 target_path = line.split()[-1]
-                is_tests = target_path.startswith("b/") and any(
-                    p in target_path for p in test_patterns
+                parts = target_path.split("/")
+                filename = parts[-1]
+                is_tests = target_path.startswith("b/") and (
+                    not test_dirs.isdisjoint(parts[1:-1])
+                    or filename.startswith("test_")
+                    or filename == "tox.ini"
                 )
 
             if not is_tests:
