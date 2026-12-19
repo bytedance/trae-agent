@@ -86,6 +86,24 @@ class TestTraeAgentExtended(unittest.TestCase):
         filtered = self.agent.remove_patches_to_tests(test_patch)
         self.assertEqual(filtered, "")
 
+    def test_patch_filtering_matches_test_path_components(self):
+        source = "diff --git a/src/latest_parser.py b/src/latest_parser.py\n+updated\n"
+        for path in ("src/test_parser.py", "src/tests/parser.py", "testing/data.py", "tox.ini"):
+            with self.subTest(path=path):
+                test_patch = f"diff --git a/{path} b/{path}\n+test\n"
+                self.assertEqual(self.agent.remove_patches_to_tests(test_patch + source), source)
+                self.assertEqual(self.agent.remove_patches_to_tests(source + test_patch), source)
+
+    def test_must_patch_accepts_production_filenames_containing_test(self):
+        self.agent.must_patch = "true"
+        for filename in ("latest_parser.py", "contest_results.py", "protest_data.py"):
+            diff = f"diff --git a/src/{filename} b/src/{filename}\n+updated\n"
+            with (
+                self.subTest(filename=filename),
+                patch.object(self.agent, "get_git_diff", return_value=diff),
+            ):
+                self.assertTrue(self.agent._is_task_completed(MagicMock(spec=LLMResponse)))
+
     def test_task_completion_detection(self):
         mock_response = MagicMock(spec=LLMResponse)
 
