@@ -226,6 +226,9 @@ class Config:
         except yaml.YAMLError as e:
             raise ConfigError(f"Error parsing YAML config: {e}") from e
 
+        if not isinstance(yaml_config, dict):
+            raise ConfigError("Config must be a YAML mapping (top-level object)")
+
         config = cls()
 
         # Parse model providers

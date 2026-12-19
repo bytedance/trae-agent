@@ -4,7 +4,7 @@
 import unittest
 from unittest.mock import patch
 
-from trae_agent.utils.config import Config, ModelConfig, ModelProvider
+from trae_agent.utils.config import Config, ConfigError, ModelConfig, ModelProvider
 from trae_agent.utils.legacy_config import LegacyConfig
 from trae_agent.utils.llm_clients.anthropic_client import AnthropicClient
 from trae_agent.utils.llm_clients.openai_client import OpenAIClient
@@ -230,6 +230,16 @@ class TestLakeviewConfig(unittest.TestCase):
         config = Config.create_from_legacy_config(legacy_config=LegacyConfig(config_data))
 
         self.assertEqual(config.trae_agent.mcp_servers_config, {})
+
+
+class TestConfigRootType(unittest.TestCase):
+    def test_empty_config_raises_config_error(self):
+        with self.assertRaises(ConfigError):
+            Config.create(config_string="")
+
+    def test_list_config_raises_config_error(self):
+        with self.assertRaises(ConfigError):
+            Config.create(config_string="- a\n- b\n")
 
 
 if __name__ == "__main__":
