@@ -5,7 +5,10 @@
 
 import json
 import unittest
+from pathlib import Path
 from unittest.mock import mock_open, patch
+
+import pytest
 
 from trae_agent.tools.base import ToolCallArguments
 from trae_agent.tools.json_edit_tool import JSONEditTool
@@ -198,6 +201,56 @@ class TestJSONEditTool(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(result.error_code, -1)
             self.assertIn("File does not exist", result.error)
+
+
+@pytest.mark.parametrize(
+    "json_path,remaining,count",
+    [
+        ("$.items[1]", [0, 2, 3], 1),
+        ("$.items[-1]", [0, 1, 2], 1),
+        ("$.items[1:3]", [0, 3], 2),
+        ("$.items[::-1]", [], 4),
+        ("$.items[3:0:-2]", [0, 2], 2),
+    ],
+)
+async def test_remove_array_elements(
+    tmp_path: Path, json_path: str, remaining: list[int], count: int
+) -> None:
+    path = tmp_path / "data.json"
+    path.write_bytes(b'{"items":[0,1,2,3],"keep":true}')
+    result = await JSONEditTool().execute(
+        {"operation": "remove", "file_path": str(path), "json_path": json_path}
+    )
+
+    assert result.error_code == 0, result.error
+    assert json.loads(path.read_bytes()) == {"items": remaining, "keep": True}
+    assert result.output == f"Successfully removed {count} element(s) at JSONPath '{json_path}'"
+
+
+async def test_remove_counts_each_field_once_per_object(tmp_path: Path) -> None:
+    path = tmp_path / "data.json"
+    path.write_bytes(b'{"rows":[{"flag":1},{"flag":2}]}')
+    result = await JSONEditTool().execute(
+        {"operation": "remove", "file_path": str(path), "json_path": "$.rows[*].flag,flag"}
+    )
+
+    assert result.error_code == 0, result.error
+    assert json.loads(path.read_bytes()) == {"rows": [{}, {}]}
+    assert result.output and "removed 2 element(s)" in result.output
+
+
+@pytest.mark.parametrize("original", [b'{"items":"abc"}', b'{"items":[]}'])
+async def test_remove_unavailable_slice_preserves_file(tmp_path: Path, original: bytes) -> None:
+    path = tmp_path / "data.json"
+    path.write_bytes(original)
+    result = await JSONEditTool().execute(
+        {"operation": "remove", "file_path": str(path), "json_path": "$.items[0:1]"}
+    )
+
+    assert result.error_code == -1
+    assert result.error and result.error.startswith(("Unsupported remove", "No matches found"))
+    assert result.output is None
+    assert path.read_bytes() == original
 
 
 if __name__ == "__main__":

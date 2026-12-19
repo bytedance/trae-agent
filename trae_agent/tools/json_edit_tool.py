@@ -297,33 +297,44 @@ JSONPath syntax supported:
             return ToolExecResult(
                 error=f"No matches found for JSONPath: {json_path_str}", error_code=-1
             )
-        match_count = len(matches)
 
-        for match in reversed(matches):
-            parent_path = match.full_path.left
+        unsupported = ToolExecResult(
+            error=f"Unsupported remove operation for JSONPath: {json_path_str}. "
+            "Path must select an object key or array element.",
+            error_code=-1,
+        )
+        removals: dict[int, tuple[dict | list, set]] = {}
+        for match in matches:
+            # jsonpath-ng 1.7 can wrap a scalar in a temporary list for a slice.
+            # Resolve the parent in the document before scheduling a deletion.
+            if match.context is None:
+                return unsupported
+            parents = match.context.full_path.find(data)
+            if len(parents) != 1 or parents[0].value is not match.context.value:
+                return unsupported
+
+            parent = match.context.value
             target = match.path
+            if isinstance(target, Fields) and isinstance(parent, dict):
+                key = target.fields[0]
+            elif isinstance(target, Index) and isinstance(parent, list):
+                index = target.indices[0] if hasattr(target, "indices") else target.index
+                # Normalize negative indices before deduplicating and sorting.
+                key = index if index >= 0 else len(parent) + index
+            else:
+                return unsupported
+            _, keys = removals.setdefault(id(parent), (parent, set()))
+            keys.add(key)
 
-            parent_matches = parent_path.find(data)
-            if not parent_matches:
-                continue
-
-            for parent_match in parent_matches:
-                parent_obj = parent_match.value
-                try:
-                    if isinstance(target, Fields):
-                        key_to_remove = target.fields[0]
-                        if isinstance(parent_obj, dict) and key_to_remove in parent_obj:
-                            del parent_obj[key_to_remove]
-                    elif isinstance(target, Index):
-                        index_to_remove = target.index
-                        if isinstance(parent_obj, list) and -len(
-                            parent_obj
-                        ) <= index_to_remove < len(parent_obj):
-                            parent_obj.pop(index_to_remove)
-                except (KeyError, IndexError):
-                    pass
+        # A reverse slice already yields descending indices. Always delete highest first.
+        removed = 0
+        for parent, keys in removals.values():
+            ordered_keys = sorted(keys, reverse=True) if isinstance(parent, list) else keys
+            for key in ordered_keys:
+                del parent[key]
+                removed += 1
 
         await self._save_json_file(file_path, data, pretty_print)
         return ToolExecResult(
-            output=f"Successfully removed {match_count} element(s) at JSONPath '{json_path_str}'"
+            output=f"Successfully removed {removed} element(s) at JSONPath '{json_path_str}'"
         )
