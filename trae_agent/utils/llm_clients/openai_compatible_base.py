@@ -164,19 +164,27 @@ class OpenAICompatibleClient(BaseLLMClient):
                     )
                 )
 
+        usage = None
+        if response.usage:
+            prompt_details = response.usage.prompt_tokens_details
+            completion_details = response.usage.completion_tokens_details
+            usage = LLMUsage(
+                input_tokens=response.usage.prompt_tokens or 0,
+                output_tokens=response.usage.completion_tokens or 0,
+                cache_read_input_tokens=(prompt_details.cached_tokens or 0)
+                if prompt_details
+                else 0,
+                reasoning_tokens=(completion_details.reasoning_tokens or 0)
+                if completion_details
+                else 0,
+            )
+
         llm_response = LLMResponse(
             content=choice.message.content or "",
             tool_calls=tool_calls,
             finish_reason=choice.finish_reason,
             model=response.model,
-            usage=(
-                LLMUsage(
-                    input_tokens=response.usage.prompt_tokens or 0,
-                    output_tokens=response.usage.completion_tokens or 0,
-                )
-                if response.usage
-                else None
-            ),
+            usage=usage,
         )
 
         # Update message history

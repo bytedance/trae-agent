@@ -141,6 +141,7 @@ class GoogleClient(BaseLLMClient):
                 output_tokens=response.usage_metadata.candidates_token_count or 0,
                 cache_read_input_tokens=response.usage_metadata.cached_content_token_count or 0,
                 cache_creation_input_tokens=0,
+                reasoning_tokens=response.usage_metadata.thoughts_token_count or 0,
             )
 
         llm_response = LLMResponse(

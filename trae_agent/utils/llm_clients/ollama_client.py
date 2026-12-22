@@ -21,7 +21,7 @@ from openai.types.responses.response_input_param import FunctionCallOutput
 from trae_agent.tools.base import Tool, ToolCall, ToolResult
 from trae_agent.utils.config import ModelConfig
 from trae_agent.utils.llm_clients.base_client import BaseLLMClient
-from trae_agent.utils.llm_clients.llm_basics import LLMMessage, LLMResponse
+from trae_agent.utils.llm_clients.llm_basics import LLMMessage, LLMResponse, LLMUsage
 from trae_agent.utils.llm_clients.retry_utils import retry_with
 
 
@@ -124,9 +124,16 @@ class OllamaClient(BaseLLMClient):
             # consider response is not a tool call
             content = str(response.message.content)
 
+        usage = None
+        if response.prompt_eval_count is not None or response.eval_count is not None:
+            usage = LLMUsage(
+                input_tokens=response.prompt_eval_count or 0,
+                output_tokens=response.eval_count or 0,
+            )
+
         llm_response = LLMResponse(
             content=content,
-            usage=None,
+            usage=usage,
             model=model_config.model,
             finish_reason=None,  # seems can't get finish reason will check docs soon
             tool_calls=tool_calls if len(tool_calls) > 0 else None,
