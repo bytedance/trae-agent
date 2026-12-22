@@ -5,11 +5,13 @@ from unittest.mock import patch
 import pytest
 from google.genai import types
 from ollama import ChatResponse, Message
+from openai.types.chat import ChatCompletion
 
 from trae_agent.utils.config import ModelConfig, ModelProvider
 from trae_agent.utils.llm_clients.google_client import GoogleClient
 from trae_agent.utils.llm_clients.llm_basics import LLMMessage, LLMUsage
 from trae_agent.utils.llm_clients.ollama_client import OllamaClient
+from trae_agent.utils.llm_clients.openrouter_client import OpenRouterClient
 
 
 def model_config(provider: str) -> ModelConfig:
@@ -63,4 +65,38 @@ def test_gemini_usage(thoughts):
         result = GoogleClient(config).chat([LLMMessage(role="user", content="hello")], config)
     assert result.usage == LLMUsage(
         20, 6, cache_read_input_tokens=4, reasoning_tokens=thoughts or 0
+    )
+
+
+@pytest.mark.parametrize("include_details", [False, True])
+def test_chat_completion_usage(include_details):
+    config = model_config("openrouter")
+    usage = {"prompt_tokens": 20, "completion_tokens": 12, "total_tokens": 32}
+    if include_details:
+        usage["prompt_tokens_details"] = {"cached_tokens": 9}
+        usage["completion_tokens_details"] = {"reasoning_tokens": 7}
+    completion = ChatCompletion.model_validate(
+        {
+            "id": "test",
+            "object": "chat.completion",
+            "created": 0,
+            "model": config.model,
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": "ok"},
+                    "finish_reason": "stop",
+                }
+            ],
+            "usage": usage,
+        }
+    )
+    client = OpenRouterClient(config)
+    with patch.object(client, "_create_response", return_value=completion):
+        result = client.chat([LLMMessage(role="user", content="hello")], config)
+    assert result.usage == LLMUsage(
+        20,
+        12,
+        cache_read_input_tokens=9 if include_details else 0,
+        reasoning_tokens=7 if include_details else 0,
     )
