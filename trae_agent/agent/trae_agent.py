@@ -7,6 +7,7 @@ import asyncio
 import contextlib
 import os
 import subprocess
+from pathlib import Path
 from typing import override
 
 from trae_agent.agent.agent_basics import AgentError, AgentExecution
@@ -182,6 +183,7 @@ class TraeAgent(BaseAgent):
         pwd = os.getcwd()
         if not os.path.isdir(self.project_path):
             return ""
+        excluded_artifacts = self._get_excluded_patch_artifacts()
         os.chdir(self.project_path)
         try:
             if not self.base_commit:
@@ -194,7 +196,73 @@ class TraeAgent(BaseAgent):
             stdout = ""
         finally:
             os.chdir(pwd)
-        return stdout
+        untracked_diff = self._get_untracked_files_diff(excluded_artifacts)
+        if not untracked_diff:
+            return stdout
+        if stdout and not stdout.endswith("\n"):
+            stdout += "\n"
+        return stdout + untracked_diff
+
+    def _get_excluded_patch_artifacts(self) -> set[Path]:
+        """Return agent-owned files that must not be exported as task changes."""
+        excluded: set[Path] = set()
+        if self.patch_path:
+            with contextlib.suppress(OSError):
+                excluded.add(Path(self.patch_path).resolve())
+        if self._trajectory_recorder:
+            with contextlib.suppress(OSError):
+                excluded.add(Path(self._trajectory_recorder.get_trajectory_path()).resolve())
+        return excluded
+
+    def _get_untracked_files_diff(self, excluded_artifacts: set[Path]) -> str:
+        """Return unified diffs for untracked, non-ignored project files."""
+        project_root = Path(self.project_path)
+        try:
+            listing = subprocess.run(
+                ["git", "ls-files", "--others", "--exclude-standard", "-z"],
+                cwd=project_root,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+        except OSError:
+            return ""
+        if listing.returncode != 0:
+            return ""
+
+        diffs: list[str] = []
+        for relative_path in filter(None, listing.stdout.split("\0")):
+            candidate = (project_root / relative_path).resolve()
+            if candidate in excluded_artifacts or candidate.is_dir():
+                continue
+            try:
+                result = subprocess.run(
+                    [
+                        "git",
+                        "--no-pager",
+                        "diff",
+                        "--no-index",
+                        "--binary",
+                        "--",
+                        "/dev/null",
+                        relative_path,
+                    ],
+                    cwd=project_root,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    check=False,
+                )
+            except OSError:
+                continue
+            if result.returncode in (0, 1) and result.stdout:
+                diffs.append(
+                    result.stdout if result.stdout.endswith("\n") else result.stdout + "\n"
+                )
+        return "".join(diffs)
 
     # Copyright (c) 2024 paul-gauthier
     # SPDX-License-Identifier: Apache-2.0
