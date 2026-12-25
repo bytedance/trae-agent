@@ -97,6 +97,12 @@ class OpenAIClient(BaseLLMClient):
         )
         response = retry_decorator(api_call_input, model_config, tool_schemas)
 
+        if response.output is None:
+            raise ValueError(
+                "OpenAI response has a missing or null 'output' field. "
+                "Check that the configured base URL supports the OpenAI Responses API."
+            )
+
         content = ""
         tool_calls: list[ToolCall] = []
         for output_block in response.output:
