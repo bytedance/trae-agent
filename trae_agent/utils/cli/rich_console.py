@@ -16,7 +16,7 @@ from textual.reactive import reactive
 from textual.suggester import SuggestFromList
 from textual.widgets import Footer, Header, Input, RichLog, Static
 
-from trae_agent.agent.agent_basics import AgentExecution, AgentStep, AgentStepState
+from trae_agent.agent.agent_basics import AgentExecution, AgentState, AgentStep, AgentStepState
 from trae_agent.utils.cli.cli_console import (
     AGENT_STATE_INFO,
     CLIConsole,
@@ -283,7 +283,8 @@ class RichCLIConsole(CLIConsole):
     async def start(self):
         """Start the rich console application."""
         # Prevent multiple starts of the same app
-        if self._is_running:
+        # A run that already finished may have called stop() before the app was created
+        if self._is_running or self.should_exit:
             return
 
         self._is_running = True
@@ -318,6 +319,11 @@ class RichCLIConsole(CLIConsole):
             self.agent_execution = agent_execution
             if self.app and self.app.token_display:
                 self.app.token_display.update_tokens(agent_execution)
+            if self.mode == ConsoleMode.RUN and agent_execution.agent_state in (
+                AgentState.COMPLETED,
+                AgentState.ERROR,
+            ):
+                self.stop()
 
     @override
     def print_task_details(self, details: dict[str, str]):
