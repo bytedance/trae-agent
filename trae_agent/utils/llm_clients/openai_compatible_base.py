@@ -247,16 +247,14 @@ def _msg_tool_call_handler(messages: list[ChatCompletionMessageParam], msg: LLMM
 
 def _msg_tool_result_handler(messages: list[ChatCompletionMessageParam], msg: LLMMessage) -> None:
     if msg.tool_result:
-        result: str = ""
+        parts: list[str] = []
         if msg.tool_result.result:
-            result = result + msg.tool_result.result + "\n"
+            parts.append(msg.tool_result.result)
         if msg.tool_result.error:
-            result += "Tool call failed with error:\n"
-            result += msg.tool_result.error
-        result = result.strip()
+            parts.append(f"Tool call failed with error:\n{msg.tool_result.error}")
         messages.append(
             ChatCompletionToolMessageParam(
-                content=result,
+                content="\n".join(parts),
                 role="tool",
                 tool_call_id=msg.tool_result.call_id,
             )
