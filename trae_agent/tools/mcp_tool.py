@@ -21,23 +21,41 @@ class MCPTool(Tool):
 
     @override
     def get_description(self) -> str:
-        return self.tool.description
+        # The MCP SDK models the tool description as optional.
+        return self.tool.description or ""
 
     @override
     def get_parameters(self) -> list[ToolParameter]:
         # For OpenAI models, all parameters must be required=True
         # For other providers, optional parameters can have required=False
+        def schema_type(prop: dict) -> str | list[str]:
+            # "type" is optional in JSON Schema: a property may be {}, carry
+            # only a description/enum, or express its type through a union.
+            declared = prop.get("type")
+            if isinstance(declared, (str, list)):
+                return declared
+            for key in ("anyOf", "oneOf", "allOf"):
+                for variant in prop.get(key) or []:
+                    if isinstance(variant, dict):
+                        variant_type = variant.get("type")
+                        if isinstance(variant_type, str) and variant_type != "null":
+                            return variant_type
+            return "string"
+
         def properties_to_parameter():
             parameters = []
-            inputSchema = self.tool.inputSchema
+            inputSchema = self.tool.inputSchema or {}
             required = inputSchema.get("required", [])
             properties = inputSchema.get("properties", {})
             for name, prop in properties.items():
+                if not isinstance(prop, dict):
+                    prop = {}
                 tool_para = ToolParameter(
                     name=name,
-                    type=prop["type"],
-                    items=prop.get("items", None),
-                    description=prop["description"],
+                    type=schema_type(prop),
+                    items=prop.get("items"),
+                    description=prop.get("description") or "",
+                    enum=prop.get("enum"),
                     required=name in required,
                 )
                 parameters.append(tool_para)
