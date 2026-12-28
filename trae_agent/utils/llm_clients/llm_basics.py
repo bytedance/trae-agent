@@ -2,9 +2,36 @@
 # SPDX-License-Identifier: MIT
 
 
+import json
+import logging
 from dataclasses import dataclass
 
-from trae_agent.tools.base import ToolCall, ToolResult
+from trae_agent.tools.base import ToolCall, ToolCallArguments, ToolResult
+
+logger = logging.getLogger(__name__)
+
+
+def parse_tool_call_arguments(raw_arguments: str | None) -> ToolCallArguments:
+    """Parse the JSON string a model emitted as tool-call arguments.
+
+    Models occasionally emit truncated JSON (e.g. when generation stops at
+    the token limit mid-call) or a JSON value that is not an object. Either
+    used to crash the whole run: ``json.loads`` raised, or a list/str landed
+    in ``ToolCall.arguments`` where every tool expects a dict. Fall back to
+    empty arguments instead, so the tool reports its missing parameters and
+    the model can retry the call on the next step.
+    """
+    if not raw_arguments:
+        return {}
+    try:
+        parsed = json.loads(raw_arguments)
+    except json.JSONDecodeError:
+        logger.warning("Ignoring malformed tool-call arguments: %r", raw_arguments)
+        return {}
+    if not isinstance(parsed, dict):
+        logger.warning("Ignoring non-object tool-call arguments: %r", raw_arguments)
+        return {}
+    return parsed
 
 
 @dataclass
