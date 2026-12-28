@@ -166,9 +166,10 @@ class LakeView:
             content = "<tags>" + llm_response.content.lstrip()
 
             matched_tags: list[str] = tags_re.findall(content)
-            tags: list[str] = [tag.strip() for tag in matched_tags[0].split(",")]
-            if all(tag in KNOWN_TAGS for tag in tags):
-                return tags
+            if matched_tags:
+                tags: list[str] = [tag.strip() for tag in matched_tags[0].split(",") if tag.strip()]
+                if tags and all(tag in KNOWN_TAGS for tag in tags):
+                    return tags
 
             retry += 1
 
@@ -192,9 +193,7 @@ class LakeView:
         return content
 
     async def create_lakeview_step(self, agent_step: AgentStep) -> LakeViewStep | None:
-        previous_step_str = "(none)"
-        if len(self.steps) > 1:
-            previous_step_str = self.steps[-1]
+        previous_step_str = self.steps[-1] if self.steps else "(none)"
 
         this_step_str = self._agent_step_str(agent_step)
 
@@ -204,6 +203,9 @@ class LakeView:
             )
             tags = await self.extract_tag_in_step(this_step_str)
             tags_emoji = self.get_label(tags)
+            # Record the step so later steps get it as history/previous
+            # context; nothing else appends to self.steps.
+            self.steps.append(this_step_str)
             return LakeViewStep(desc_task, desc_details, tags_emoji)
 
         return None
