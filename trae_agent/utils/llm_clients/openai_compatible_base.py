@@ -27,7 +27,12 @@ from openai.types.shared_params.function_definition import FunctionDefinition
 from trae_agent.tools.base import Tool, ToolCall
 from trae_agent.utils.config import ModelConfig
 from trae_agent.utils.llm_clients.base_client import BaseLLMClient
-from trae_agent.utils.llm_clients.llm_basics import LLMMessage, LLMResponse, LLMUsage
+from trae_agent.utils.llm_clients.llm_basics import (
+    LLMMessage,
+    LLMResponse,
+    LLMUsage,
+    parse_tool_call_arguments,
+)
 from trae_agent.utils.llm_clients.retry_utils import retry_with
 
 
@@ -156,11 +161,7 @@ class OpenAICompatibleClient(BaseLLMClient):
                     ToolCall(
                         name=tool_call.function.name,
                         call_id=tool_call.id,
-                        arguments=(
-                            json.loads(tool_call.function.arguments)
-                            if tool_call.function.arguments
-                            else {}
-                        ),
+                        arguments=parse_tool_call_arguments(tool_call.function.arguments),
                     )
                 )
 
