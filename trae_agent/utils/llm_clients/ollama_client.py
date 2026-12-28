@@ -9,8 +9,7 @@ import json
 import uuid
 from typing import override
 
-import openai
-from ollama import chat as ollama_chat  # pyright: ignore[reportUnknownVariableType]
+from ollama import Client
 from openai.types.responses import (
     FunctionToolParam,
     ResponseFunctionToolCallParam,
@@ -29,13 +28,11 @@ class OllamaClient(BaseLLMClient):
     def __init__(self, model_config: ModelConfig):
         super().__init__(model_config)
 
-        self.client: openai.OpenAI = openai.OpenAI(
-            # by default ollama doesn't require any api key. It should set to be "ollama".
-            api_key=self.api_key,
-            base_url=model_config.model_provider.base_url
-            if model_config.model_provider.base_url
-            else "http://localhost:11434/v1",
-        )
+        # Ollama's native SDK appends /api/chat itself. Existing configs use the
+        # OpenAI-compatible /v1 suffix, so remove only that terminal component.
+        # Passing None preserves the SDK's OLLAMA_HOST and localhost defaults.
+        host = self.base_url.rstrip("/").removesuffix("/v1") if self.base_url else None
+        self.client = Client(host=host)
 
         self.message_history: ResponseInputParam = []
 
@@ -62,7 +59,7 @@ class OllamaClient(BaseLLMClient):
                 }
                 for tool in tool_schemas
             ]
-        return ollama_chat(
+        return self.client.chat(
             messages=self.message_history,
             model=model_config.model,
             tools=tools_param,
