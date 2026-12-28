@@ -38,6 +38,30 @@ class TestMCPTool(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any(p.name == "param1" and p.required for p in params))
         self.assertTrue(any(p.name == "param2" and not p.required for p in params))
 
+    def test_optional_schema_fields(self):
+        # JSON Schema makes type/description optional; MCP servers omit them.
+        self.mock_tool.description = None
+        self.mock_tool.inputSchema = {
+            "properties": {
+                "bare": {},
+                "typed": {"type": "integer"},
+                "described": {"description": "only a description"},
+                "nullable": {"type": ["string", "null"], "description": "maybe"},
+                "choice": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+                "mode": {"enum": ["fast", "slow"]},
+            },
+        }
+        tool = MCPTool(self.mock_client, self.mock_tool)
+        self.assertEqual(tool.get_description(), "")
+        params = {p.name: p for p in tool.get_parameters()}
+        self.assertEqual(params["bare"].type, "string")
+        self.assertEqual(params["bare"].description, "")
+        self.assertEqual(params["typed"].description, "")
+        self.assertEqual(params["described"].type, "string")
+        self.assertEqual(params["nullable"].type, ["string", "null"])
+        self.assertEqual(params["choice"].type, "number")
+        self.assertEqual(params["mode"].enum, ["fast", "slow"])
+
     async def test_execute_success(self):
         mock_response = MagicMock()
         mock_response.isError = False
