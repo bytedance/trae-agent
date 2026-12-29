@@ -21,6 +21,7 @@ class _BashSession:
 
     _started: bool
     _timed_out: bool
+    _cancelled: bool
 
     command: str = "/bin/bash"
     _output_delay: float = 0.2  # seconds
@@ -30,6 +31,7 @@ class _BashSession:
     def __init__(self) -> None:
         self._started = False
         self._timed_out = False
+        self._cancelled = False
         self._process: asyncio.subprocess.Process | None = None
 
     async def start(self) -> None:
@@ -98,6 +100,9 @@ class _BashSession:
                 f"timed out: bash has not returned in {self._timeout} seconds and must be restarted",
             )
 
+        if self._cancelled:
+            raise ToolError("previous bash command was cancelled and tool must be restarted")
+
         # we know these are not None because we created the process with PIPEs
         assert self._process.stdin
         assert self._process.stdout
@@ -111,16 +116,16 @@ class _BashSession:
         errcode_retriever = "!errorlevel!" if os.name == "nt" else "$?"
         command_sep = "&" if os.name == "nt" else ";"
 
-        # send command to the process
-        self._process.stdin.write(
-            b"(\n"
-            + command.encode()
-            + f"\n){command_sep} echo {self._sentinel.replace('__ERROR_CODE__', errcode_retriever)}\n".encode()
-        )
-        await self._process.stdin.drain()
-
-        # read output from the process, until the sentinel is found
         try:
+            # send command to the process
+            self._process.stdin.write(
+                b"(\n"
+                + command.encode()
+                + f"\n){command_sep} echo {self._sentinel.replace('__ERROR_CODE__', errcode_retriever)}\n".encode()
+            )
+            await self._process.stdin.drain()
+
+            # read output from the process, until the sentinel is found
             async with asyncio.timeout(self._timeout):
                 while True:
                     await asyncio.sleep(self._output_delay)
@@ -139,6 +144,11 @@ class _BashSession:
 
                         error_code = int(error_code_str)
                         break
+        except asyncio.CancelledError:
+            # The command may still write output and its completion marker.
+            # Reject another command until the caller restarts this session.
+            self._cancelled = True
+            raise
         except asyncio.TimeoutError:
             self._timed_out = True
             raise ToolError(
