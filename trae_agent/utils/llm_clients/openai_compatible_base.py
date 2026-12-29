@@ -79,6 +79,7 @@ class OpenAICompatibleClient(BaseLLMClient):
     def _create_response(
         self,
         model_config: ModelConfig,
+        messages: list[ChatCompletionMessageParam],
         tool_schemas: list[ChatCompletionToolParam] | None,
         extra_headers: dict[str, str] | None = None,
     ) -> ChatCompletion:
@@ -93,7 +94,7 @@ class OpenAICompatibleClient(BaseLLMClient):
 
         return self.client.chat.completions.create(
             model=model_config.model,
-            messages=self.message_history,
+            messages=messages,
             tools=tool_schemas if tool_schemas else openai.NOT_GIVEN,
             temperature=model_config.temperature
             if "o3" not in model_config.model
@@ -116,10 +117,9 @@ class OpenAICompatibleClient(BaseLLMClient):
     ) -> LLMResponse:
         """Send chat messages with optional tool support."""
         parsed_messages = self.parse_messages(messages)
-        if reuse_history:
-            self.message_history = self.message_history + parsed_messages
-        else:
-            self.message_history = parsed_messages
+        request_messages = (
+            self.message_history + parsed_messages if reuse_history else parsed_messages
+        )
 
         tool_schemas = None
         if tools:
@@ -144,7 +144,7 @@ class OpenAICompatibleClient(BaseLLMClient):
             provider_name=self.provider_config.get_service_name(),
             max_retries=model_config.max_retries,
         )
-        response = retry_decorator(model_config, tool_schemas, extra_headers)
+        response = retry_decorator(model_config, request_messages, tool_schemas, extra_headers)
 
         choice = response.choices[0]
 
@@ -179,9 +179,10 @@ class OpenAICompatibleClient(BaseLLMClient):
             ),
         )
 
-        # Update message history
+        # Commit the turn only after the request and response parsing succeed.
+        new_history = request_messages.copy()
         if llm_response.tool_calls:
-            self.message_history.append(
+            new_history.append(
                 ChatCompletionAssistantMessageParam(
                     role="assistant",
                     content=llm_response.content,
@@ -199,9 +200,10 @@ class OpenAICompatibleClient(BaseLLMClient):
                 )
             )
         elif llm_response.content:
-            self.message_history.append(
+            new_history.append(
                 ChatCompletionAssistantMessageParam(content=llm_response.content, role="assistant")
             )
+        self.message_history = new_history
 
         if self.trajectory_recorder:
             self.trajectory_recorder.record_llm_interaction(
