@@ -266,6 +266,11 @@ JSONPath syntax supported:
                         error=f"Cannot add key to non-object at path: {parent_path}",
                         error_code=-1,
                     )
+                if len(target.fields) != 1 or target.fields[0] == "*":
+                    return ToolExecResult(
+                        error="Add requires a single concrete key at the end of the path.",
+                        error_code=-1,
+                    )
                 key_to_add = target.fields[0]
                 parent_obj[key_to_add] = value
             elif isinstance(target, Index):

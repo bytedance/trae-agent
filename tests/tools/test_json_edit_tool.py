@@ -45,6 +45,25 @@ class TestJSONEditTool(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.is_absolute_patcher.stop)
 
     @patch("json.dump")
+    async def test_add_requires_one_concrete_field(self, mock_json_dump):
+        self.mock_file_read()
+        for path in ("$.config.*", "$.config['a','b']"):
+            with self.subTest(path=path):
+                result = await self.tool.execute(
+                    ToolCallArguments(
+                        {
+                            "operation": "add",
+                            "file_path": self.test_file_path,
+                            "json_path": path,
+                            "value": True,
+                        }
+                    )
+                )
+                self.assertNotEqual(result.error_code, 0)
+                self.assertIn("single", result.error)
+                mock_json_dump.assert_not_called()
+
+    @patch("json.dump")
     async def test_set_config_value(self, mock_json_dump):
         """Test setting a simple configuration value."""
         self.mock_file_read()
