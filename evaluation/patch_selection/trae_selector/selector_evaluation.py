@@ -31,16 +31,17 @@ def run_instance(
     patches_path,
     majority_voting=True,
 ):
-    # candidate_log is a list of num_candidate candidate patches
-    # divide candidate_log into groups of group_size
+    # Apply the candidate budget before grouping, including for a partial last group.
+    limit = min(num_candidate, len(candidate_log["patches"]))
     groups = []
-    for i in range(0, num_candidate, group_size):
+    for i in range(0, limit, group_size):
+        end = min(i + group_size, limit)
         this_group = {
             "instance_id": candidate_log["instance_id"],
             "issue": candidate_log["issue"],
-            "patches": candidate_log["patches"][i : i + group_size],
-            "regressions": candidate_log["regressions"][i : i + group_size],
-            "success_id": candidate_log["success_id"][i : i + group_size],
+            "patches": candidate_log["patches"][i:end],
+            "regressions": candidate_log["regressions"][i:end],
+            "success_id": candidate_log["success_id"][i:end],
         }
         groups.append(this_group)
 
@@ -50,7 +51,7 @@ def run_instance(
             candidate_log=group,
             output_path=output_path,
             max_retry=max_retry,
-            num_candidate=len(group),
+            num_candidate=len(group["patches"]),
             tools_path=tools_path,
             statistics_path=statistics_path,
             llm_config=llm_config,

@@ -69,7 +69,7 @@ python3 evaluation/patch_selection/selector.py \
 
 Note: if you have a lot of patch candidates, for example 50, you can set group_size to 10. The patch selection is done by 5 (50/10) groups. A patch is selected for each group. You can then select from these 5.
 
-`--majority_voting` is optional. If enabled, for each candidate group, multiple patch selection is conducted and the patch with most selected frequency is the final answer. This mode consumes more token consumption.
+`--majority_voting` is optional. When enabled, each group gets up to one selector run per patch in the group before pruning. Voting stops early if a patch wins a strict majority of that budget. The most frequently selected patch wins. For example, with `--num_candidate 6 --group_size 4` and at least six patches, the two groups have voting budgets of four and two runs respectively.
 
 ### Example
 
