@@ -30,48 +30,23 @@ def remove_comments_from_line(line: str) -> str:
         return line
 
 
-def clean_patch(ori_patch_text):
-    # in case ori_patch_text has unexpected trailing newline characters
-    # processed_ori_patch_text = ""
-    # previous_line = None
-    # for line in ori_patch_text.split('\n'):
-    #     if previous_line is None:
-    #         previous_line = line
-    #         continue
-    #     elif previous_line.strip() == '' and "diff --git" in line:
-    #         previous_line = line
-    #         continue
-    #     else:
-    #         processed_ori_patch_text = processed_ori_patch_text + previous_line + "\n"
-    #     previous_line = line
-    # if previous_line:
-    #     processed_ori_patch_text = processed_ori_patch_text + previous_line
-
-    processed_ori_patch_text = ori_patch_text
-    patch = PatchSet(processed_ori_patch_text)
+def clean_patch(ori_patch_text: str) -> str:
+    """Build a deduplication key from normalized edits and their locations."""
     extracted_lines = []
-    delete_lines = []
-    add_lines = []
-    for patched_file in patch:
+    for patched_file in PatchSet(ori_patch_text):
         for hunk in patched_file:
             for line in hunk:
-                if line.is_added:
-                    content = line.value.lstrip("+")
-                    if content.strip() and not re.match(r"^\s*#", content):
-                        content = remove_comments_from_line(content.rstrip())
-                        extracted_lines.append("+" + content)
-                        add_lines.append(content)
-                elif line.is_removed:
-                    content = line.value.lstrip("-")
-                    if content.strip() and not re.match(r"^\s*#", content):
-                        content = remove_comments_from_line(content.rstrip())
-                        extracted_lines.append("-" + content)
-                        delete_lines.append(content)
-    new_patch_text = "\n".join(extracted_lines)
+                if not (line.is_added or line.is_removed):
+                    continue
+                content = remove_comments_from_line(line.value.rstrip())
+                if not content.strip():
+                    continue
+                # Diff offsets depend on surrounding context. Use the actual edited line.
+                path = patched_file.target_file if line.is_added else patched_file.source_file
+                number = line.target_line_no if line.is_added else line.source_line_no
+                extracted_lines.append((path, number, line.line_type, re.sub(r"\s+", "", content)))
 
-    new_patch_text = re.sub(r"\s+", "", new_patch_text)
-
-    return new_patch_text
+    return json.dumps(extracted_lines)
 
 
 def save_patches(instance_id, patches_path, patches, group_id=1):
